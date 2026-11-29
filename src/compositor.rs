@@ -34,7 +34,6 @@ pub struct Compositor<C: Components> {
     pub components: C,
     keymap: C::Keymap,
     overlay: Overlay<C>,
-    shown: Vec<C::Id>,
     layers: LayerStack<C::Layer, C::Id>,
     focus: TerminalFocus,
 }
@@ -46,7 +45,6 @@ impl<C: Components> Compositor<C> {
             components,
             overlay,
             keymap,
-            shown: Vec::new(),
             layers: LayerStack::default(),
             focus: TerminalFocus::Gained,
         };
@@ -55,9 +53,6 @@ impl<C: Components> Compositor<C> {
     }
 
     pub fn refresh(&mut self) {
-        self.shown.clear();
-        self.overlay.shown(&self.components, &mut self.shown);
-        self.shown.retain(|id| self.components.get(*id).is_some());
         let registered: Vec<_> = self.components.ids().into_iter().collect();
         for id in registered {
             if let Some(component) = self.components.get_mut(id) {
@@ -65,12 +60,10 @@ impl<C: Components> Compositor<C> {
             }
         }
         self.layers.clear();
-        for &id in &self.shown {
-            if let Some(component) = self.components.get(id) {
-                component.mask_lower_layers(&mut self.layers);
-                self.layers.extend(id, component.key_layers());
-            }
-        }
+        self.overlay.visit(&self.components, &mut |id, component| {
+            component.mask_lower_layers(&mut self.layers);
+            self.layers.extend(id, component.key_layers());
+        });
         self.keymap.sync_layers(&self.layers);
     }
 
@@ -82,11 +75,9 @@ impl<C: Components> Compositor<C> {
             keymap: &self.keymap,
             layers: &self.layers,
         });
-        for &id in &self.shown {
-            if let Some(component) = self.components.get(id) {
-                component.render(frame, &cx);
-            }
-        }
+        self.overlay.visit(&self.components, &mut |_, component| {
+            component.render(frame, &cx);
+        });
     }
 
     pub fn resolve_key(&mut self, key: KeyStroke) -> Option<(C::Id, C::Command)> {
@@ -131,23 +122,29 @@ impl<C: Components> Compositor<C> {
             TerminalEvent::Key(key) => self.resolve_key((*key).into()),
             _ => None,
         };
-        let top = self.shown.last().copied();
-        let ids: Vec<_> = self.components.ids().into_iter().collect();
-        for id in ids {
-            if let Some(component) = self.components.get_mut(id) {
-                let mut effects = Effects::default();
-                component.on_input(input, Some(id) == top, &mut effects);
-                self.finish(id, effects, &mut result);
-            }
-        }
+        self.notify_input(input, &mut result);
         if let Some((id, command)) = command {
-            self.command(id, command, &mut result);
+            self.dispatch_command(id, command, &mut result);
         }
         self.refresh();
         result
     }
 
-    fn command(
+    fn notify_input(&mut self, input: &TerminalEvent, result: &mut DispatchResult<C::Operation>) {
+        let mut frontmost = None;
+        self.overlay
+            .visit(&self.components, &mut |id, _| frontmost = Some(id));
+        let ids: Vec<_> = self.components.ids().into_iter().collect();
+        for id in ids {
+            if let Some(component) = self.components.get_mut(id) {
+                let mut effects = Effects::default();
+                component.on_input(input, Some(id) == frontmost, &mut effects);
+                self.apply_component_effects(id, effects, result);
+            }
+        }
+    }
+
+    fn dispatch_command(
         &mut self,
         id: C::Id,
         command: C::Command,
@@ -156,7 +153,7 @@ impl<C: Components> Compositor<C> {
         if let Some(component) = self.components.get_mut(id) {
             let mut effects = Effects::default();
             component.apply_command(command, &mut effects);
-            self.finish(id, effects, result);
+            self.apply_component_effects(id, effects, result);
         }
     }
 
@@ -166,7 +163,7 @@ impl<C: Components> Compositor<C> {
         command: C::Command,
     ) -> DispatchResult<C::Operation> {
         let mut result = DispatchResult::default();
-        self.command(id, command, &mut result);
+        self.dispatch_command(id, command, &mut result);
         self.refresh();
         result
     }
@@ -189,24 +186,23 @@ impl<C: Components> Compositor<C> {
         result
     }
 
-    fn finish(
+    fn apply_component_effects(
         &mut self,
         id: C::Id,
         effects: Effects<C>,
         result: &mut DispatchResult<C::Operation>,
     ) {
-        for change in effects.display {
-            self.overlay.apply(id, &change);
-        }
-        if !effects.app.events.is_empty() {
-            self.notify(&effects.app.events, result);
-        }
+        self.overlay.apply_changes(id, effects.display);
+        self.notify(&effects.app.events, result);
         result.extend(effects.app.operations, effects.app.quit);
     }
 
     /// Nested events complete before the next subscriber sees the parent event.
     /// A new event snapshots the current registry; removed recipients are skipped.
     fn notify(&mut self, events: &[C::Event], result: &mut DispatchResult<C::Operation>) {
+        if events.is_empty() {
+            return;
+        }
         let mut pending = vec![Notification::new(Publication::Borrowed(events))];
         while let Some(current) = pending.last_mut() {
             let Some((id, event)) = current.next(&self.components) else {
@@ -224,9 +220,7 @@ impl<C: Components> Compositor<C> {
             {
                 let mut effects = Effects::default();
                 component.apply_event(event, &mut effects);
-                for change in effects.display {
-                    self.overlay.apply(id, &change);
-                }
+                self.overlay.apply_changes(id, effects.display);
                 if effects.app.events.is_empty() {
                     result.extend(effects.app.operations, effects.app.quit);
                 } else {
@@ -291,6 +285,7 @@ impl<'a, U: Components> Notification<'a, U> {
 mod tests {
     use super::*;
     use crate::{Component, UiKeymap};
+    use ratatui::{Terminal, backend::TestBackend};
 
     #[derive(Debug, Clone, Copy, Eq, PartialEq)]
     enum Id {
@@ -348,7 +343,9 @@ mod tests {
     }
 
     impl Component<Window> for Window {
-        fn render(&self, _: &mut Frame<'_>, _: &RenderInputs<'_, Window>) {}
+        fn render(&self, frame: &mut Frame<'_>, _: &RenderInputs<'_, Window>) {
+            frame.render_widget("WW", frame.area());
+        }
         fn subscribes(&self, _: &Event) -> bool {
             true
         }
@@ -373,7 +370,14 @@ mod tests {
     }
 
     impl Component<Window> for Tab {
-        fn render(&self, _: &mut Frame<'_>, _: &RenderInputs<'_, Window>) {}
+        fn render(&self, frame: &mut Frame<'_>, _: &RenderInputs<'_, Window>) {
+            frame.render_widget("T", frame.area());
+        }
+        fn on_input(&mut self, _: &TerminalEvent, frontmost: bool, effects: &mut Effects<Window>) {
+            if frontmost {
+                effects.operation("tab");
+            }
+        }
         fn subscribes(&self, _: &Event) -> bool {
             true
         }
@@ -448,18 +452,29 @@ mod tests {
             ],
         );
         let mut screens = Compositor::new(window, overlay, UiKeymap::<Window>::default());
+        let mut terminal = Terminal::new(TestBackend::new(2, 1)).unwrap();
+        let mut assert_screen = |screens: &Compositor<Window>, expected: &str| {
+            terminal.draw(|frame| screens.render(frame)).unwrap();
+            terminal.backend().assert_buffer_lines([expected]);
+        };
         let _ = screens.apply_command(Id::Tab, Command::Push);
-        assert_eq!(screens.shown, [Id::Tab]);
+        assert_screen(&screens, "T ");
         assert_eq!(screens.layers.owner(()), Some(Id::Tab));
         let _ = screens.apply_command(Id::Tab, Command::Open);
-        assert_eq!(screens.shown, [Id::Window, Id::Tab]);
+        assert_screen(&screens, "TW");
+        let input = TerminalEvent::Resize(2, 1);
+        assert_eq!(screens.apply_terminal_event(&input).operations, ["tab"]);
         screens.components.tab = None;
         screens.refresh();
-        assert_eq!(screens.shown, [Id::Window]);
+        assert_screen(&screens, "WW");
         assert_eq!(screens.layers.owner(()), None);
         screens.components.tab = Some(Tab);
         screens.refresh();
         let _ = screens.apply_command(Id::Tab, Command::Close);
-        assert_eq!(screens.shown, [Id::Window]);
+        assert_screen(&screens, "WW");
+        assert_eq!(
+            screens.apply_terminal_event(&input).operations,
+            [] as [&str; 0]
+        );
     }
 }

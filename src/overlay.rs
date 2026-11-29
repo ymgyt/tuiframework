@@ -1,4 +1,4 @@
-use crate::Components;
+use crate::{Component, Components};
 
 /// Ordered layers drawn from back to front. Name an overlay to receive [`crate::Effects::open`].
 /// Overlay IDs and stack IDs must each be unique across the entire layout.
@@ -111,43 +111,50 @@ impl<C: Components> Overlay<C> {
         }
     }
 
-    pub(crate) fn shown(&self, components: &C, output: &mut Vec<C::Id>) {
+    /// Visits components in draw order, from back to front.
+    pub(crate) fn visit(&self, components: &C, visit: &mut impl FnMut(C::Id, &dyn Component<C>)) {
         for layer in &self.layers {
             match layer {
-                Layer::Component(id) => output.push(*id),
+                Layer::Component(id) => {
+                    if let Some(component) = components.get(*id) {
+                        visit(*id, component);
+                    }
+                }
                 Layer::Stack { base, history, .. } => match history
                     .iter()
                     .rev()
-                    .find(|id| components.get(**id).is_some())
+                    .find_map(|&id| components.get(id).map(|component| (id, component)))
                 {
-                    Some(id) => output.push(*id),
-                    None => base.shown(components, output),
+                    Some((id, component)) => visit(id, component),
+                    None => base.visit(components, visit),
                 },
                 Layer::Switch { select, branches } => {
                     if let Some(index) = select(components) {
-                        branches[index].shown(components, output);
+                        branches[index].visit(components, visit);
                     }
                 }
             }
         }
     }
 
-    pub(crate) fn apply(&mut self, sender: C::Id, change: &DisplayChange<C>) {
-        self.remove(sender);
-        match change {
-            DisplayChange::Open(name) => {
-                let target = self
-                    .overlay_mut(*name)
-                    .expect("open requires a declared overlay ID");
-                target.layers.push(Layer::Component(sender));
+    pub(crate) fn apply_changes(&mut self, sender: C::Id, changes: Vec<DisplayChange<C>>) {
+        for change in changes {
+            self.remove(sender);
+            match change {
+                DisplayChange::Open(name) => {
+                    let target = self
+                        .overlay_mut(name)
+                        .expect("open requires a declared overlay ID");
+                    target.layers.push(Layer::Component(sender));
+                }
+                DisplayChange::Push(name) => {
+                    let history = self
+                        .stack_mut(name)
+                        .expect("push requires a declared stack ID");
+                    history.push(sender);
+                }
+                DisplayChange::Close => {}
             }
-            DisplayChange::Push(name) => {
-                let history = self
-                    .stack_mut(*name)
-                    .expect("push requires a declared stack ID");
-                history.push(sender);
-            }
-            DisplayChange::Close => {}
         }
     }
 
@@ -155,17 +162,11 @@ impl<C: Components> Overlay<C> {
         self.layers
             .retain(|layer| !matches!(layer, Layer::Component(id) if *id == target));
         for layer in &mut self.layers {
-            match layer {
-                Layer::Stack { history, base, .. } => {
-                    history.retain(|id| *id != target);
-                    base.remove(target);
-                }
-                Layer::Switch { branches, .. } => {
-                    for branch in branches {
-                        branch.remove(target);
-                    }
-                }
-                Layer::Component(_) => {}
+            if let Layer::Stack { history, .. } = layer {
+                history.retain(|id| *id != target);
+            }
+            for child in layer.children_mut() {
+                child.remove(target);
             }
         }
     }

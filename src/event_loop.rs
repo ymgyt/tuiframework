@@ -216,16 +216,21 @@ where
 
     /// Renders the current UI, including its final state if requested before drop.
     pub fn render(&mut self) -> Result<(), T::Error> {
+        self.force_redraw_if_needed()?;
+        let compositor = &self.state.compositor;
+        self.terminal
+            .render(|frame| compositor.render(frame))
+            .inspect_err(|_| self.state.stop())
+    }
+
+    fn force_redraw_if_needed(&mut self) -> Result<(), T::Error> {
         if matches!(self.state.next_render, RenderMode::Full) {
             self.terminal
                 .force_redraw()
                 .inspect_err(|_| self.state.stop())?;
             self.state.next_render = RenderMode::Diff;
         }
-        let compositor = &self.state.compositor;
-        self.terminal
-            .render(|frame| compositor.render(frame))
-            .inspect_err(|_| self.state.stop())
+        Ok(())
     }
 
     /// Processes one event. Once the loop stops, returns immediately without polling input.
