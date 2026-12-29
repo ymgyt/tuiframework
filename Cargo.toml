@@ -1,6 +1,6 @@
 [package]
 name = "tuiframework"
-version = "0.1.0"
+version = "0.2.0"
 description = "An event-driven application loop, drivers, and layered keymaps for Ratatui"
 edition = "2024"
 authors = ["ymgyt"]
