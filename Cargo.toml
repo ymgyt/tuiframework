@@ -12,24 +12,24 @@ categories = ["command-line-interface", "asynchronous"]
 [package.metadata.release]
 allow-branch = ["main"]
 tag-name = "v{{version}}"
-publish = false # cd.yaml publishes the tagged version.
+publish = false           # cd.yaml publishes the tagged version.
 
 [features]
 unstable-rendered-line-info = ["ratatui/unstable-rendered-line-info"]
 
 [dependencies]
-bon = "3.10"
-crossterm = { version = "0.29", features = ["event-stream"] }
-futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
-indexmap = { version = "2", features = ["serde"] }
-ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "underline-color", "layout-cache"] }
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
-tokio = { version = "1", features = ["macros", "sync", "time"] }
+bon          = { version = "3.11.0" }
+crossterm    = { version = "0.29.0", features = ["event-stream"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
+indexmap     = { version = "2.15.0", features = ["serde"] }
+ratatui      = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "underline-color", "layout-cache"] }
+serde        = { version = "1.0.230", features = ["derive"] }
+thiserror    = { version = "2.0.32" }
+tokio        = { version = "1.55.1", features = ["macros", "sync", "time"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt", "fs", "test-util"] }
-toml = "1"
+tokio = { version = "1.55.1", features = ["rt", "fs", "test-util"] }
+toml  = { version = "1.2.3" }
 
 [[example]]
 name = "files"
