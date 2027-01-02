@@ -7,18 +7,16 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  renovate:
-    permissions:
-      contents: read
-      pull-requests: read
-    uses: ymgyt/actions/.github/workflows/renovate.yaml@main
-
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: ymgyt/actions/changed-files@main
+        id: changes
+      - uses: ymgyt/actions/validate-renovate@main
+        if: steps.changes.outputs.renovate == 'true'
       - uses: ymgyt/actions/setup-nix@main
       - run: nix flake check --quiet --print-build-logs
