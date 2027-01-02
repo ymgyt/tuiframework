@@ -31,7 +31,7 @@ impl<O> Default for DispatchResult<O> {
 
 /// Owns screen composition and input routing. Also available as a headless test fixture.
 pub struct Compositor<A: Application> {
-    pub application: A,
+    pub(crate) application: A,
     keymap: A::Keymap,
     overlay: Overlay<A>,
     layers: LayerStack<A::Layer, A::Id>,
