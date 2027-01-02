@@ -34,10 +34,11 @@ test:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
 
-# Preview changes since the last release.
+# Preview unreleased changes or select a release with git-cliff arguments.
 [group("release")]
-changelog:
-    git cliff --unreleased
+[positional-arguments]
+changelog *args="--unreleased":
+    git cliff --strip all "$@"
 
 # cargo-release also invokes hooks during a dry run.
 [private]
