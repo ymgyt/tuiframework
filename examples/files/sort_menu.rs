@@ -71,10 +71,10 @@ impl Component<Files> for SortMenu {
             .block(
                 Block::bordered()
                     .title("Sort files")
-                    .style(cx.components.listing.theme.common.base),
+                    .style(cx.application.listing.theme.common.base),
             )
             .highlight_symbol("> ")
-            .highlight_style(cx.components.listing.theme.common.selected);
+            .highlight_style(cx.application.listing.theme.common.selected);
         frame.render_widget(Clear, area);
         frame.render_stateful_widget(
             list,

@@ -2,7 +2,7 @@ use std::{env, error::Error, io, path::PathBuf, sync::Arc};
 
 use serde::Deserialize;
 use tuiframework::{
-    Component, Components, Driver, DriverContext, EventLoop, Hooks, Overlay, Terminal,
+    Application, Component, Driver, DriverContext, EventLoop, Hooks, Overlay, Terminal,
     TerminalOptions, UiKeymap,
     crossterm::event::EventStream,
     keymap::KeymapConfig,
@@ -89,7 +89,7 @@ impl Files {
     }
 }
 
-impl Components for Files {
+impl Application for Files {
     type Command = Command;
     type Keymap = UiKeymap<Self>;
     type Event = Event;
@@ -160,7 +160,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }));
     let options = TerminalOptions::default().with_restore_on_panic_abort(true);
     EventLoop::builder()
-        .components(files)
+        .application(files)
         .overlay(Overlay::named(()).component(Id::Files))
         .keymap(keymap()?)
         .driver(FileSystem)

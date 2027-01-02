@@ -3,7 +3,7 @@ use std::{cell::RefCell, future::pending, io, rc::Rc};
 use futures_util::{FutureExt as _, stream};
 use tokio::sync::oneshot;
 use tuiframework::{
-    AnimationTimer, Component, Components, Driver, DriverContext, Effects, EventLoop, Hooks,
+    AnimationTimer, Application, Component, Driver, DriverContext, Effects, EventLoop, Hooks,
     KeyAction, Overlay, RenderInputs, RenderTarget, RunError, UiKeymap,
     crossterm::event::Event as Input,
     event_loop::Ready,
@@ -88,7 +88,7 @@ struct App {
     observer: Pane,
 }
 
-impl Components for App {
+impl Application for App {
     type Id = Id;
     type Layer = ();
     type Command = Command;
@@ -150,7 +150,7 @@ impl TestApp {
         let quits = &mut self.quits;
         let exits = &mut self.exits;
         EventLoop::builder()
-            .components(self.screens.clone())
+            .application(self.screens.clone())
             .overlay(Overlay::new().component(Id::Page))
             .keymap(keys())
             .driver(&mut self.jobs)
@@ -301,7 +301,7 @@ fn a_full_render_request_repaints_only_the_next_frame() {
 
     let (app, _) = build_app(false);
     let mut events = EventLoop::builder()
-        .components(app.screens)
+        .application(app.screens)
         .overlay(Overlay::new().component(Id::Page))
         .keymap(keys())
         .driver(Repaint)
@@ -369,7 +369,7 @@ async fn only_busy_components_wake_the_loop_on_the_configured_interval() {
     busy.process_next().await.unwrap();
     assert!(idle.process_next().now_or_never().is_none());
     assert!(
-        busy.components()
+        busy.application()
             .page
             .trace
             .borrow()
@@ -409,7 +409,7 @@ async fn eof_stops_processing_before_the_started_loop_is_dropped() {
     let notifications = RefCell::new(Vec::new());
     let terminal = Terminal::new(TestBackend::new(10, 1)).unwrap();
     let ready = EventLoop::builder()
-        .components(app.screens)
+        .application(app.screens)
         .overlay(Overlay::new().component(Id::Page))
         .keymap(keys())
         .driver(app.jobs)
@@ -483,7 +483,7 @@ fn a_render_error_stops_requests_then_the_driver_then_the_application() {
     let (app, _) = build_app(false);
     let trace = Arc::new(Mutex::new(Vec::new()));
     let mut running = EventLoop::builder()
-        .components(app.screens)
+        .application(app.screens)
         .overlay(Overlay::new().component(Id::Page))
         .keymap(keys())
         .driver(DriverWithRequest(Arc::clone(&trace)))
@@ -518,7 +518,7 @@ async fn quitting_at_start_exits_without_drawing_or_polling_input() {
     let (mut app, _) = build_app(false);
     let terminal = Terminal::new(TestBackend::new(10, 1)).unwrap();
     EventLoop::builder()
-        .components(app.screens.clone())
+        .application(app.screens.clone())
         .overlay(Overlay::new().component(Id::Page))
         .keymap(keys())
         .driver(app.jobs)

@@ -41,7 +41,7 @@ where
         effects.emit(Event::Started);
     }));
     EventLoop::builder()
-        .components(files)
+        .application(files)
         .overlay(Overlay::named(()).component(Id::Files))
         .keymap(keymap().unwrap())
         .driver(driver)

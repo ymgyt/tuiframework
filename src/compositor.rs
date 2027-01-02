@@ -1,5 +1,5 @@
 use crate::{
-    ApplicationEffects, Components, Effects, Overlay, RenderInputs,
+    Application, ApplicationEffects, Effects, Overlay, RenderInputs,
     keymap::{KeyBindings as _, KeyStroke, LayerStack},
 };
 use crossterm::event::{Event as TerminalEvent, KeyEventKind};
@@ -30,19 +30,19 @@ impl<O> Default for DispatchResult<O> {
 }
 
 /// Owns screen composition and input routing. Also available as a headless test fixture.
-pub struct Compositor<C: Components> {
-    pub components: C,
-    keymap: C::Keymap,
-    overlay: Overlay<C>,
-    layers: LayerStack<C::Layer, C::Id>,
+pub struct Compositor<A: Application> {
+    pub application: A,
+    keymap: A::Keymap,
+    overlay: Overlay<A>,
+    layers: LayerStack<A::Layer, A::Id>,
     focus: TerminalFocus,
 }
 
-impl<C: Components> Compositor<C> {
-    pub fn new(components: C, overlay: Overlay<C>, keymap: C::Keymap) -> Self {
+impl<A: Application> Compositor<A> {
+    pub fn new(application: A, overlay: Overlay<A>, keymap: A::Keymap) -> Self {
         overlay.check_names(&mut Vec::new(), &mut Vec::new());
         let mut screens = Self {
-            components,
+            application,
             overlay,
             keymap,
             layers: LayerStack::default(),
@@ -53,14 +53,14 @@ impl<C: Components> Compositor<C> {
     }
 
     pub fn refresh(&mut self) {
-        let registered: Vec<_> = self.components.ids().into_iter().collect();
+        let registered: Vec<_> = self.application.ids().into_iter().collect();
         for id in registered {
-            if let Some(component) = self.components.get_mut(id) {
+            if let Some(component) = self.application.get_mut(id) {
                 component.update_keymap(&mut self.keymap);
             }
         }
         self.layers.clear();
-        self.overlay.visit(&self.components, &mut |id, component| {
+        self.overlay.visit(&self.application, &mut |id, component| {
             component.mask_lower_layers(&mut self.layers);
             self.layers.extend(id, component.key_layers());
         });
@@ -68,34 +68,34 @@ impl<C: Components> Compositor<C> {
     }
 
     pub fn render(&self, frame: &mut Frame<'_>) {
-        let cx = C::RenderContext::from(RenderInputs {
-            components: &self.components,
+        let cx = A::RenderContext::from(RenderInputs {
+            application: &self.application,
             area: frame.area(),
             focus: self.focus,
             keymap: &self.keymap,
             layers: &self.layers,
         });
-        self.overlay.visit(&self.components, &mut |_, component| {
+        self.overlay.visit(&self.application, &mut |_, component| {
             component.render(frame, &cx);
         });
     }
 
-    pub fn resolve_key(&mut self, key: KeyStroke) -> Option<(C::Id, C::Command)> {
+    pub fn resolve_key(&mut self, key: KeyStroke) -> Option<(A::Id, A::Command)> {
         self.keymap.resolve_command(&self.layers, key)
     }
 
     pub fn is_busy(&self) -> bool {
-        self.components.ids().into_iter().any(|id| {
-            self.components
+        self.application.ids().into_iter().any(|id| {
+            self.application
                 .get(id)
                 .is_some_and(crate::Component::is_busy)
         })
     }
 
     pub(crate) fn tick(&mut self) {
-        let ids: Vec<_> = self.components.ids().into_iter().collect();
+        let ids: Vec<_> = self.application.ids().into_iter().collect();
         for id in ids {
-            if let Some(component) = self.components.get_mut(id)
+            if let Some(component) = self.application.get_mut(id)
                 && component.is_busy()
             {
                 component.tick();
@@ -104,7 +104,7 @@ impl<C: Components> Compositor<C> {
         self.refresh();
     }
 
-    pub fn apply_terminal_event(&mut self, input: &TerminalEvent) -> DispatchResult<C::Operation> {
+    pub fn apply_terminal_event(&mut self, input: &TerminalEvent) -> DispatchResult<A::Operation> {
         let mut result = DispatchResult::default();
         if matches!(input, TerminalEvent::Key(key) if key.kind == KeyEventKind::Release) {
             return result;
@@ -130,13 +130,13 @@ impl<C: Components> Compositor<C> {
         result
     }
 
-    fn notify_input(&mut self, input: &TerminalEvent, result: &mut DispatchResult<C::Operation>) {
+    fn notify_input(&mut self, input: &TerminalEvent, result: &mut DispatchResult<A::Operation>) {
         let mut frontmost = None;
         self.overlay
-            .visit(&self.components, &mut |id, _| frontmost = Some(id));
-        let ids: Vec<_> = self.components.ids().into_iter().collect();
+            .visit(&self.application, &mut |id, _| frontmost = Some(id));
+        let ids: Vec<_> = self.application.ids().into_iter().collect();
         for id in ids {
-            if let Some(component) = self.components.get_mut(id) {
+            if let Some(component) = self.application.get_mut(id) {
                 let mut effects = Effects::default();
                 component.on_input(input, Some(id) == frontmost, &mut effects);
                 self.apply_component_effects(id, effects, result);
@@ -146,11 +146,11 @@ impl<C: Components> Compositor<C> {
 
     fn dispatch_command(
         &mut self,
-        id: C::Id,
-        command: C::Command,
-        result: &mut DispatchResult<C::Operation>,
+        id: A::Id,
+        command: A::Command,
+        result: &mut DispatchResult<A::Operation>,
     ) {
-        if let Some(component) = self.components.get_mut(id) {
+        if let Some(component) = self.application.get_mut(id) {
             let mut effects = Effects::default();
             component.apply_command(command, &mut effects);
             self.apply_component_effects(id, effects, result);
@@ -159,16 +159,16 @@ impl<C: Components> Compositor<C> {
 
     pub fn apply_command(
         &mut self,
-        id: C::Id,
-        command: C::Command,
-    ) -> DispatchResult<C::Operation> {
+        id: A::Id,
+        command: A::Command,
+    ) -> DispatchResult<A::Operation> {
         let mut result = DispatchResult::default();
         self.dispatch_command(id, command, &mut result);
         self.refresh();
         result
     }
 
-    pub fn apply_event(&mut self, event: &C::Event) -> DispatchResult<C::Operation> {
+    pub fn apply_event(&mut self, event: &A::Event) -> DispatchResult<A::Operation> {
         let mut result = DispatchResult::default();
         self.notify(std::slice::from_ref(event), &mut result);
         self.refresh();
@@ -177,8 +177,8 @@ impl<C: Components> Compositor<C> {
 
     pub(crate) fn apply_effects(
         &mut self,
-        effects: ApplicationEffects<C>,
-    ) -> DispatchResult<C::Operation> {
+        effects: ApplicationEffects<A>,
+    ) -> DispatchResult<A::Operation> {
         let mut result = DispatchResult::default();
         self.notify(&effects.events, &mut result);
         result.extend(effects.operations, effects.quit);
@@ -188,9 +188,9 @@ impl<C: Components> Compositor<C> {
 
     fn apply_component_effects(
         &mut self,
-        id: C::Id,
-        effects: Effects<C>,
-        result: &mut DispatchResult<C::Operation>,
+        id: A::Id,
+        effects: Effects<A>,
+        result: &mut DispatchResult<A::Operation>,
     ) {
         self.overlay.apply_changes(id, effects.display);
         self.notify(&effects.app.events, result);
@@ -199,13 +199,13 @@ impl<C: Components> Compositor<C> {
 
     /// Nested events complete before the next subscriber sees the parent event.
     /// A new event snapshots the current registry; removed recipients are skipped.
-    fn notify(&mut self, events: &[C::Event], result: &mut DispatchResult<C::Operation>) {
+    fn notify(&mut self, events: &[A::Event], result: &mut DispatchResult<A::Operation>) {
         if events.is_empty() {
             return;
         }
         let mut pending = vec![Notification::new(Publication::Borrowed(events))];
         while let Some(current) = pending.last_mut() {
-            let Some((id, event)) = current.next(&self.components) else {
+            let Some((id, event)) = current.next(&self.application) else {
                 if let Some(Notification {
                     publication: Publication::Reply(reply),
                     ..
@@ -215,7 +215,7 @@ impl<C: Components> Compositor<C> {
                 }
                 continue;
             };
-            if let Some(component) = self.components.get_mut(id)
+            if let Some(component) = self.application.get_mut(id)
                 && component.subscribes(event)
             {
                 let mut effects = Effects::default();
@@ -241,20 +241,20 @@ impl<O> DispatchResult<O> {
 }
 
 /// External events can be borrowed; a component's reply owns its nested events.
-enum Publication<'a, U: Components> {
-    Borrowed(&'a [U::Event]),
-    Reply(ApplicationEffects<U>),
+enum Publication<'a, A: Application> {
+    Borrowed(&'a [A::Event]),
+    Reply(ApplicationEffects<A>),
 }
 
 /// The sibling subscribers and events to resume after a nested notification.
-struct Notification<'a, U: Components> {
-    publication: Publication<'a, U>,
+struct Notification<'a, A: Application> {
+    publication: Publication<'a, A>,
     event: usize,
-    recipients: Option<std::vec::IntoIter<U::Id>>,
+    recipients: Option<std::vec::IntoIter<A::Id>>,
 }
 
-impl<'a, U: Components> Notification<'a, U> {
-    fn new(publication: Publication<'a, U>) -> Self {
+impl<'a, A: Application> Notification<'a, A> {
+    fn new(publication: Publication<'a, A>) -> Self {
         Self {
             publication,
             event: 0,
@@ -262,7 +262,7 @@ impl<'a, U: Components> Notification<'a, U> {
         }
     }
 
-    fn next(&mut self, ui: &U) -> Option<(U::Id, &U::Event)> {
+    fn next(&mut self, ui: &A) -> Option<(A::Id, &A::Event)> {
         let events = match &self.publication {
             Publication::Borrowed(events) => *events,
             Publication::Reply(reply) => &reply.events,
@@ -314,7 +314,7 @@ mod tests {
     #[derive(Default)]
     struct Tab;
 
-    impl Components for Window {
+    impl Application for Window {
         type Id = Id;
         type Command = Command;
         type Event = Event;
@@ -464,11 +464,11 @@ mod tests {
         assert_screen(&screens, "TW");
         let input = TerminalEvent::Resize(2, 1);
         assert_eq!(screens.apply_terminal_event(&input).operations, ["tab"]);
-        screens.components.tab = None;
+        screens.application.tab = None;
         screens.refresh();
         assert_screen(&screens, "WW");
         assert_eq!(screens.layers.owner(()), None);
-        screens.components.tab = Some(Tab);
+        screens.application.tab = Some(Tab);
         screens.refresh();
         let _ = screens.apply_command(Id::Tab, Command::Close);
         assert_screen(&screens, "WW");

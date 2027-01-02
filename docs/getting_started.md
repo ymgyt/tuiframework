@@ -31,7 +31,7 @@ use std::{error::Error, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
 use serde::Deserialize;
 use tuiframework::{
     Component, Overlay, Driver, DriverContext, Effects, EventLoop, Hooks, RenderInputs,
-    Terminal, TerminalOptions, Components, UiKeymap,
+    Terminal, TerminalOptions, Application, UiKeymap,
     crossterm::event::EventStream,
     keymap::KeymapConfig,
     ratatui::{Frame, style::{Color, Style}, widgets::Paragraph},
@@ -70,7 +70,7 @@ struct Clock {
 #[serde(rename_all = "lowercase")]
 enum Layer { Clock }
 
-impl Components for Clock {
+impl Application for Clock {
     type Id = ();
     type Layer = Layer;
     type Command = Command;
@@ -113,8 +113,8 @@ impl Component<Clock> for ClockScreen {
 
     fn render(&self, frame: &mut Frame<'_>, cx: &RenderInputs<'_, Clock>) {
         let (text, style) = match self.seconds {
-            Some(s) => (format!("Unix time {s}"), cx.components.theme.reading),
-            None => ("Reading…".into(), cx.components.theme.common.muted),
+            Some(s) => (format!("Unix time {s}"), cx.application.theme.reading),
+            None => ("Reading…".into(), cx.application.theme.common.muted),
         };
         frame.render_widget(Paragraph::new(text).style(style), cx.area);
     }
@@ -190,7 +190,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let hooks = Hooks::default().on_start(Box::new(|_, _, effects| effects.operation(Operation::ReadClock)));
     let options = TerminalOptions::default().with_restore_on_panic_abort(true);
     EventLoop::builder()
-        .components(clock)
+        .application(clock)
         .overlay(Overlay::new().component(()))
         .keymap(keys)
         .driver(SystemClock)

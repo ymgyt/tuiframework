@@ -1,8 +1,8 @@
 use crate::{Component, RenderInputs, keymap::KeyBindings};
 use std::hash::Hash;
 
-/// Application-owned components and the types they use to communicate.
-pub trait Components: Sized {
+/// Owns the UI components and defines the types they use to communicate.
+pub trait Application: Sized {
     type Id: Copy + Eq;
     type OverlayId: Copy + Eq;
     type StackId: Copy + Eq;

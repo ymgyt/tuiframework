@@ -9,7 +9,7 @@ use std::{collections::HashMap, hash::Hash};
 
 use thiserror::Error;
 
-use crate::Components;
+use crate::Application;
 
 pub use config::{Binding, KeymapConfig};
 pub use key::{KeySequence, KeyStroke};
@@ -19,17 +19,17 @@ pub use trie::LayerKeymap;
 use trie::Lookup;
 
 /// Keymap built from the command, layer, and component types of a UI.
-pub type UiKeymap<U, B = <U as Components>::Command> =
-    Keymap<<U as Components>::Layer, B, <U as Components>::Id>;
+pub type UiKeymap<A, B = <A as Application>::Command> =
+    Keymap<<A as Application>::Layer, B, <A as Application>::Id>;
 
 /// Resolves a binding to its destination and command once the active layer's
 /// owner is known. Binding a command directly sends it to that owner.
-pub trait KeyAction<U: Components> {
-    fn command_for(self, owner: U::Id) -> (U::Id, U::Command);
+pub trait KeyAction<A: Application> {
+    fn command_for(self, owner: A::Id) -> (A::Id, A::Command);
 }
 
-impl<U: Components> KeyAction<U> for U::Command {
-    fn command_for(self, owner: U::Id) -> (U::Id, U::Command) {
+impl<A: Application> KeyAction<A> for A::Command {
+    fn command_for(self, owner: A::Id) -> (A::Id, A::Command) {
         (owner, self)
     }
 }
@@ -48,19 +48,19 @@ pub enum KeymapError {
 
 /// An application's compiled bindings. The compositor supplies the active layers
 /// and delivers a match to the component that owns its layer.
-pub trait KeyBindings<U: Components> {
+pub trait KeyBindings<A: Application> {
     /// Resolves one key to its destination and domain command.
     fn resolve_command(
         &mut self,
-        layers: &LayerStack<U::Layer, U::Id>,
+        layers: &LayerStack<A::Layer, A::Id>,
         key: KeyStroke,
-    ) -> Option<(U::Id, U::Command)>;
+    ) -> Option<(A::Id, A::Command)>;
 
     /// Discards an unfinished sequence, for example when terminal focus is lost.
     fn cancel_pending(&mut self) {}
 
     /// Invalidates any sequence that no longer belongs to the active layers.
-    fn sync_layers(&mut self, _layers: &LayerStack<U::Layer, U::Id>) {}
+    fn sync_layers(&mut self, _layers: &LayerStack<A::Layer, A::Id>) {}
 }
 
 /// The result of a key press in the current set of layers.
@@ -286,12 +286,12 @@ impl<L: Copy + Eq + Hash, C: Clone, I: Copy + Eq> Keymap<L, C, I> {
     }
 }
 
-impl<U: Components, B: Clone + KeyAction<U>> KeyBindings<U> for Keymap<U::Layer, B, U::Id> {
+impl<A: Application, B: Clone + KeyAction<A>> KeyBindings<A> for Keymap<A::Layer, B, A::Id> {
     fn resolve_command(
         &mut self,
-        layers: &LayerStack<U::Layer, U::Id>,
+        layers: &LayerStack<A::Layer, A::Id>,
         key: KeyStroke,
-    ) -> Option<(U::Id, U::Command)> {
+    ) -> Option<(A::Id, A::Command)> {
         match self.resolve(layers, key) {
             Resolution::Matched { owner, command, .. } => Some(command.command_for(owner)),
             _ => None,
@@ -302,7 +302,7 @@ impl<U: Components, B: Clone + KeyAction<U>> KeyBindings<U> for Keymap<U::Layer,
         self.cancel_pending();
     }
 
-    fn sync_layers(&mut self, layers: &LayerStack<U::Layer, U::Id>) {
+    fn sync_layers(&mut self, layers: &LayerStack<A::Layer, A::Id>) {
         self.sync_layers(layers);
     }
 }

@@ -6,7 +6,7 @@ use futures_util::{Stream, StreamExt as _};
 use thiserror::Error;
 
 use crate::{
-    ApplicationEffects, Components, Driver, Overlay, RenderTarget,
+    Application, ApplicationEffects, Driver, Overlay, RenderTarget,
     compositor::{Compositor, DispatchResult},
     driver::{DriverContext, DriverEvents, DriverMessage},
 };
@@ -25,27 +25,27 @@ pub(crate) enum RenderMode {
 /// A configured application. Driving individual events requires consuming it with `start()`.
 ///
 /// ```compile_fail,E0599
-/// # use tuiframework::{Driver, EventLoop, Terminal, Components, crossterm::event::EventStream, event_loop::Ready};
-/// # fn example<U: Components, D: Driver<Event = U::Event, Operation = U::Operation>>(
-/// #     mut ready: EventLoop<Ready<'_, U, D>, Terminal, EventStream>) {
+/// # use tuiframework::{Driver, EventLoop, Terminal, Application, crossterm::event::EventStream, event_loop::Ready};
+/// # fn example<A: Application, D: Driver<Event = A::Event, Operation = A::Operation>>(
+/// #     mut ready: EventLoop<Ready<'_, A, D>, Terminal, EventStream>) {
 /// let _ = ready.process_next();
 /// # }
 /// ```
-pub struct Ready<'a, U: Components, D> {
-    compositor: Compositor<U>,
+pub struct Ready<'a, A: Application, D> {
+    compositor: Compositor<A>,
     driver: D,
-    hooks: Hooks<'a, U, D>,
+    hooks: Hooks<'a, A, D>,
 }
 
 /// Owns a started application until its driver and exit hook have finished.
-pub struct Started<'a, U: Components, D: Driver> {
-    compositor: Compositor<U>,
+pub struct Started<'a, A: Application, D: Driver> {
+    compositor: Compositor<A>,
     driver: D,
-    events: DriverEvents<U::Event>,
+    events: DriverEvents<A::Event>,
     next_render: RenderMode,
     control_flow: ControlFlow<()>,
-    on_quit: Option<Callback<'a, U, D>>,
-    on_exit: Option<Callback<'a, U, D>>,
+    on_quit: Option<Callback<'a, A, D>>,
+    on_exit: Option<Callback<'a, A, D>>,
 }
 
 /// Drives a UI on the given terminal and input. The state determines which operations are available.
@@ -67,28 +67,28 @@ impl<S, T, I> EventLoop<S, T, I> {
 }
 
 #[bon]
-impl<'a, U, D, T, I> EventLoop<Ready<'a, U, D>, T, I>
+impl<'a, A, D, T, I> EventLoop<Ready<'a, A, D>, T, I>
 where
-    U: Components,
-    D: Driver<Event = U::Event, Operation = U::Operation>,
+    A: Application,
+    D: Driver<Event = A::Event, Operation = A::Operation>,
     T: RenderTarget,
     I: Stream<Item = io::Result<Event>> + Unpin,
 {
     /// Configures the event loop and its optional lifecycle hooks.
     #[builder]
     pub fn new(
-        components: U,
-        overlay: Overlay<U>,
-        keymap: U::Keymap,
+        application: A,
+        overlay: Overlay<A>,
+        keymap: A::Keymap,
         driver: D,
         terminal: T,
         input: I,
         #[builder(default)] animation_timer: AnimationTimer,
-        #[builder(default)] hooks: Hooks<'a, U, D>,
+        #[builder(default)] hooks: Hooks<'a, A, D>,
     ) -> Self {
         Self {
             state: Ready {
-                compositor: Compositor::new(components, overlay, keymap),
+                compositor: Compositor::new(application, overlay, keymap),
                 driver,
                 hooks,
             },
@@ -98,8 +98,8 @@ where
         }
     }
 
-    pub fn components(&self) -> &U {
-        &self.state.compositor.components
+    pub fn application(&self) -> &A {
+        &self.state.compositor.application
     }
 
     pub fn driver(&self) -> &D {
@@ -109,14 +109,14 @@ where
     /// Consumes the configuration and applies the startup effects before the first frame.
     ///
     /// ```compile_fail,E0599
-    /// # use tuiframework::{Driver, EventLoop, Terminal, Components, crossterm::event::EventStream, event_loop::Ready};
-    /// # fn example<U: Components, D: Driver<Event = U::Event, Operation = U::Operation>>(
-    /// #     ready: EventLoop<Ready<'_, U, D>, Terminal, EventStream>) {
+    /// # use tuiframework::{Driver, EventLoop, Terminal, Application, crossterm::event::EventStream, event_loop::Ready};
+    /// # fn example<A: Application, D: Driver<Event = A::Event, Operation = A::Operation>>(
+    /// #     ready: EventLoop<Ready<'_, A, D>, Terminal, EventStream>) {
     /// let started = ready.start();
     /// started.start();
     /// # }
     /// ```
-    pub fn start(self) -> EventLoop<Started<'a, U, D>, T, I> {
+    pub fn start(self) -> EventLoop<Started<'a, A, D>, T, I> {
         let Ready {
             compositor,
             driver,
@@ -146,19 +146,19 @@ where
     }
 }
 
-impl<U, D, T, I> EventLoop<Started<'_, U, D>, T, I>
+impl<A, D, T, I> EventLoop<Started<'_, A, D>, T, I>
 where
-    U: Components,
-    D: Driver<Event = U::Event, Operation = U::Operation>,
+    A: Application,
+    D: Driver<Event = A::Event, Operation = A::Operation>,
     T: RenderTarget,
     I: Stream<Item = io::Result<Event>> + Unpin,
 {
-    fn on_start(&mut self, hook: Option<OnStart<'_, U, D>>) {
+    fn on_start(&mut self, hook: Option<OnStart<'_, A, D>>) {
         if let Some(start) = hook {
             let compositor = &mut self.state.compositor;
             let mut effects = ApplicationEffects::default();
             start(
-                &mut compositor.components,
+                &mut compositor.application,
                 &mut self.state.driver,
                 &mut effects,
             );
@@ -166,8 +166,8 @@ where
         }
     }
 
-    pub fn components(&self) -> &U {
-        &self.state.compositor.components
+    pub fn application(&self) -> &A {
+        &self.state.compositor.application
     }
 
     pub fn driver(&self) -> &D {
@@ -185,7 +185,7 @@ where
     }
 
     /// Delivers effects supplied by an embedding application while the UI accepts events.
-    pub fn apply_effects(&mut self, apply: impl FnOnce(&mut ApplicationEffects<U>)) {
+    pub fn apply_effects(&mut self, apply: impl FnOnce(&mut ApplicationEffects<A>)) {
         if !self.should_quit() {
             let mut effects = ApplicationEffects::default();
             apply(&mut effects);
@@ -194,7 +194,7 @@ where
     }
 
     /// Applies an addressed command from an embedding application.
-    pub fn apply_command(&mut self, id: U::Id, command: U::Command) {
+    pub fn apply_command(&mut self, id: A::Id, command: A::Command) {
         if !self.should_quit() {
             let result = self.state.compositor.apply_command(id, command);
             self.state.dispatch_result(result);
@@ -260,10 +260,10 @@ where
     }
 }
 
-impl<U, D> Started<'_, U, D>
+impl<A, D> Started<'_, A, D>
 where
-    U: Components,
-    D: Driver<Event = U::Event, Operation = U::Operation>,
+    A: Application,
+    D: Driver<Event = A::Event, Operation = A::Operation>,
 {
     fn accept_input(&mut self, input: Option<io::Result<Event>>) -> io::Result<()> {
         match input {
@@ -283,17 +283,17 @@ where
         }
     }
 
-    fn publish(&mut self, event: &U::Event) {
+    fn publish(&mut self, event: &A::Event) {
         let result = self.compositor.apply_event(event);
         self.dispatch_result(result);
     }
 
-    fn apply_effects(&mut self, effects: ApplicationEffects<U>) {
+    fn apply_effects(&mut self, effects: ApplicationEffects<A>) {
         let result = self.compositor.apply_effects(effects);
         self.dispatch_result(result);
     }
 
-    fn dispatch_result(&mut self, result: DispatchResult<U::Operation>) {
+    fn dispatch_result(&mut self, result: DispatchResult<A::Operation>) {
         for operation in result.operations {
             self.dispatch(operation);
         }
@@ -302,7 +302,7 @@ where
         }
     }
 
-    fn dispatch(&mut self, operation: U::Operation) {
+    fn dispatch(&mut self, operation: A::Operation) {
         self.driver.dispatch(
             operation,
             &mut DriverContext::new(&mut self.events, &mut self.next_render),
@@ -317,19 +317,19 @@ where
     fn quit(&mut self) {
         self.stop();
         if let Some(quit) = self.on_quit.take() {
-            quit(&self.compositor.components, &mut self.driver);
+            quit(&self.compositor.application, &mut self.driver);
         }
     }
 }
 
-impl<U: Components, D: Driver> Drop for Started<'_, U, D> {
+impl<A: Application, D: Driver> Drop for Started<'_, A, D> {
     fn drop(&mut self) {
         if self.control_flow.is_continue() {
             self.events.cancel();
         }
         self.driver.shutdown();
         if let Some(exit) = self.on_exit.take() {
-            exit(&self.compositor.components, &mut self.driver);
+            exit(&self.compositor.application, &mut self.driver);
         }
     }
 }

@@ -1,41 +1,41 @@
-use crate::{Component, Components};
+use crate::{Application, Component};
 
 /// Ordered layers drawn from back to front. Name an overlay to receive [`crate::Effects::open`].
 /// Overlay IDs and stack IDs must each be unique across the entire layout.
 #[must_use]
-pub struct Overlay<C: Components> {
-    name: Option<C::OverlayId>,
-    layers: Vec<Layer<C>>,
+pub struct Overlay<A: Application> {
+    name: Option<A::OverlayId>,
+    layers: Vec<Layer<A>>,
 }
 
-type BranchSelector<C> = Box<dyn Fn(&C) -> Option<usize>>;
+type BranchSelector<A> = Box<dyn Fn(&A) -> Option<usize>>;
 
-enum Layer<C: Components> {
-    Component(C::Id),
+enum Layer<A: Application> {
+    Component(A::Id),
     Stack {
-        name: C::StackId,
-        base: Overlay<C>,
-        history: Vec<C::Id>,
+        name: A::StackId,
+        base: Overlay<A>,
+        history: Vec<A::Id>,
     },
     Switch {
-        select: BranchSelector<C>,
-        branches: Vec<Overlay<C>>,
+        select: BranchSelector<A>,
+        branches: Vec<Overlay<A>>,
     },
 }
 
-pub(crate) enum DisplayChange<C: Components> {
-    Open(C::OverlayId),
-    Push(C::StackId),
+pub(crate) enum DisplayChange<A: Application> {
+    Open(A::OverlayId),
+    Push(A::StackId),
     Close,
 }
 
-impl<C: Components> Default for Overlay<C> {
+impl<A: Application> Default for Overlay<A> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<C: Components> Overlay<C> {
+impl<A: Application> Overlay<A> {
     pub fn new() -> Self {
         Self {
             name: None,
@@ -43,20 +43,20 @@ impl<C: Components> Overlay<C> {
         }
     }
 
-    pub fn named(id: C::OverlayId) -> Self {
+    pub fn named(id: A::OverlayId) -> Self {
         Self {
             name: Some(id),
             ..Self::new()
         }
     }
 
-    pub fn component(mut self, id: C::Id) -> Self {
+    pub fn component(mut self, id: A::Id) -> Self {
         self.layers.push(Layer::Component(id));
         self
     }
 
     /// Shows the base until a component is pushed; closing it reveals its predecessor.
-    pub fn stack(mut self, id: C::StackId, base: Self) -> Self {
+    pub fn stack(mut self, id: A::StackId, base: Self) -> Self {
         self.layers.push(Layer::Stack {
             name: id,
             base,
@@ -68,7 +68,7 @@ impl<C: Components> Overlay<C> {
     /// Draws the branch selected by the application. An unmatched value draws no branch.
     pub fn switch<K: Eq + 'static>(
         mut self,
-        selected: impl Fn(&C) -> K + 'static,
+        selected: impl Fn(&A) -> K + 'static,
         branches: impl IntoIterator<Item = (K, Self)>,
     ) -> Self {
         let (keys, branches): (Vec<_>, Vec<_>) = branches.into_iter().unzip();
@@ -76,8 +76,8 @@ impl<C: Components> Overlay<C> {
             assert!(!keys[..i].contains(key), "duplicate switch branch");
         }
         self.layers.push(Layer::Switch {
-            select: Box::new(move |components| {
-                let current = selected(components);
+            select: Box::new(move |application| {
+                let current = selected(application);
                 keys.iter().position(|key| *key == current)
             }),
             branches,
@@ -87,8 +87,8 @@ impl<C: Components> Overlay<C> {
 
     pub(crate) fn check_names(
         &self,
-        overlays: &mut Vec<C::OverlayId>,
-        stacks: &mut Vec<C::StackId>,
+        overlays: &mut Vec<A::OverlayId>,
+        stacks: &mut Vec<A::StackId>,
     ) {
         if let Some(id) = self.name {
             assert!(!overlays.contains(&id), "duplicate overlay ID");
@@ -112,32 +112,32 @@ impl<C: Components> Overlay<C> {
     }
 
     /// Visits components in draw order, from back to front.
-    pub(crate) fn visit(&self, components: &C, visit: &mut impl FnMut(C::Id, &dyn Component<C>)) {
+    pub(crate) fn visit(&self, application: &A, visit: &mut impl FnMut(A::Id, &dyn Component<A>)) {
         for layer in &self.layers {
             match layer {
                 Layer::Component(id) => {
-                    if let Some(component) = components.get(*id) {
+                    if let Some(component) = application.get(*id) {
                         visit(*id, component);
                     }
                 }
                 Layer::Stack { base, history, .. } => match history
                     .iter()
                     .rev()
-                    .find_map(|&id| components.get(id).map(|component| (id, component)))
+                    .find_map(|&id| application.get(id).map(|component| (id, component)))
                 {
                     Some((id, component)) => visit(id, component),
-                    None => base.visit(components, visit),
+                    None => base.visit(application, visit),
                 },
                 Layer::Switch { select, branches } => {
-                    if let Some(index) = select(components) {
-                        branches[index].visit(components, visit);
+                    if let Some(index) = select(application) {
+                        branches[index].visit(application, visit);
                     }
                 }
             }
         }
     }
 
-    pub(crate) fn apply_changes(&mut self, sender: C::Id, changes: Vec<DisplayChange<C>>) {
+    pub(crate) fn apply_changes(&mut self, sender: A::Id, changes: Vec<DisplayChange<A>>) {
         for change in changes {
             self.remove(sender);
             match change {
@@ -158,7 +158,7 @@ impl<C: Components> Overlay<C> {
         }
     }
 
-    fn remove(&mut self, target: C::Id) {
+    fn remove(&mut self, target: A::Id) {
         self.layers
             .retain(|layer| !matches!(layer, Layer::Component(id) if *id == target));
         for layer in &mut self.layers {
@@ -171,7 +171,7 @@ impl<C: Components> Overlay<C> {
         }
     }
 
-    fn overlay_mut(&mut self, target: C::OverlayId) -> Option<&mut Self> {
+    fn overlay_mut(&mut self, target: A::OverlayId) -> Option<&mut Self> {
         if self.name == Some(target) {
             return Some(self);
         }
@@ -181,7 +181,7 @@ impl<C: Components> Overlay<C> {
             .find_map(|child| child.overlay_mut(target))
     }
 
-    fn stack_mut(&mut self, target: C::StackId) -> Option<&mut Vec<C::Id>> {
+    fn stack_mut(&mut self, target: A::StackId) -> Option<&mut Vec<A::Id>> {
         self.layers.iter_mut().find_map(|layer| match layer {
             Layer::Component(_) => None,
             Layer::Stack {
@@ -202,8 +202,8 @@ impl<C: Components> Overlay<C> {
     }
 }
 
-impl<C: Components> Layer<C> {
-    fn children_mut(&mut self) -> &mut [Overlay<C>] {
+impl<A: Application> Layer<A> {
+    fn children_mut(&mut self) -> &mut [Overlay<A>] {
         match self {
             Self::Component(_) => &mut [],
             Self::Stack { base, .. } => std::slice::from_mut(base),
