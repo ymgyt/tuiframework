@@ -1,0 +1,8 @@
+name: Set up Nix
+description: Install Nix for tuiframework workflows
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v32
+      with:
+        github_access_token: ${{ github.token }}

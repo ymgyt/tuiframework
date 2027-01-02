@@ -14,5 +14,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
+      - uses: ./.github/actions/setup-nix
       - run: nix develop --command just check

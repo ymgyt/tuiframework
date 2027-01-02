@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
+      - uses: ./.github/actions/setup-nix
 
       - run: nix develop --command just check
       - run: nix develop --command just publish-dry-run
@@ -28,7 +28,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
+      - uses: ./.github/actions/setup-nix
       - name: Authenticate with crates.io
         id: auth
         uses: rust-lang/crates-io-auth-action@v1
