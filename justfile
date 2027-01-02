@@ -23,15 +23,15 @@ fmt-check:
 
 [group("check")]
 lint:
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --locked --all-targets --all-features -- -D warnings
 
 [group("check")]
 test:
-    cargo test --locked
+    cargo test --locked --all-features
 
 [group("check")]
 doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
 
 # Preview a release with `just release patch`. Add `--execute` to commit, tag, and push.
 [group("release")]
