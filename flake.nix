@@ -48,6 +48,7 @@
             pkgs.cargo-release
             pkgs.git-cliff
             pkgs.just
+            pkgs.nushell
           ];
         };
         formatter = pkgs.nixfmt;

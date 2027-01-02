@@ -2,59 +2,10 @@ name: CD
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
-  workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ymgyt/actions/setup-nix@main
-
-      - run: nix flake check --quiet --print-build-logs
-      - if: github.event_name == 'push'
-        run: nix develop --command just publish
-
-  publish:
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ymgyt/actions/setup-nix@main
-      - uses: ymgyt/actions/publish-crate@main
-        with:
-          dry-run: ${{ github.event_name != 'push' || github.ref_type != 'tag' }}
-
-  github-release:
-    needs: publish
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  release:
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ymgyt/actions/setup-nix@main
-      - name: Generate release notes
-        run: nix develop --command just changelog --current > "$RUNNER_TEMP/notes.md"
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          flags=()
-          if [[ "$tag" == *-* ]]; then
-            flags+=(--prerelease)
-          fi
-          gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+      id-token: write
+    uses: ymgyt/actions/.github/workflows/release-rust.yaml@main

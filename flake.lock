@@ -37,11 +37,11 @@
     "just-modules": {
       "flake": false,
       "locked": {
-        "lastModified": 1798915314,
-        "narHash": "sha256-WYq56w48tBethZb9PPpYpF3LK7pVsG5qbNLkaOYVjog=",
+        "lastModified": 1798917978,
+        "narHash": "sha256-T3r81kiufPVu2EdPKBnEf6hcrtxqKKKc+9swcNbhz3U=",
         "owner": "ymgyt",
         "repo": "just-modules",
-        "rev": "d7586cec6bf8f58e31a17591f9e5a538f8733509",
+        "rev": "7a7f8c264bfedbc7ac4a4fd92f649d560d1947f8",
         "type": "github"
       },
       "original": {

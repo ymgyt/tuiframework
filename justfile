@@ -34,16 +34,5 @@ test:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
 
-# Preview unreleased changes or select a release with git-cliff arguments.
-[group("release")]
-[positional-arguments]
-changelog *args="--unreleased":
-    git cliff --strip all "$@"
-
-# cargo-release also invokes hooks during a dry run.
-[private]
-release-changelog version:
-    if [ "$DRY_RUN" = false ]; then git cliff --tag "v{{version}}" --output CHANGELOG.md; fi
-
 # Keep local recipes available outside the Nix dev shell.
 import? x'${JUST_MODULES:-.}/rust/release.just'
