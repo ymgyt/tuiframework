@@ -14,5 +14,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-nix
+      - uses: ymgyt/actions/setup-nix@main
       - run: nix flake check --quiet --print-build-logs
