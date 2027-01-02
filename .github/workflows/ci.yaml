@@ -9,6 +9,12 @@ permissions:
   contents: read
 
 jobs:
+  renovate:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ymgyt/actions/.github/workflows/renovate.yaml@main
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
