@@ -1,4 +1,4 @@
-use std::{cell::RefCell, future::pending, io, rc::Rc};
+use std::{cell::RefCell, future::pending, io, pin::pin, rc::Rc};
 
 use futures_util::{FutureExt as _, stream};
 use tokio::sync::oneshot;
@@ -261,7 +261,7 @@ async fn cancelling_the_loop_and_propagating_input_errors_both_drop_pending_work
     let mut terminal = Terminal::new(TestBackend::new(10, 1)).unwrap();
     let mut input = stream::pending();
     {
-        let mut run = Box::pin(application.event_loop(&mut terminal, &mut input).run());
+        let mut run = pin!(application.event_loop(&mut terminal, &mut input).run());
         assert!(run.as_mut().now_or_never().is_none());
         assert_eq!(dropped.try_recv(), Err(oneshot::error::TryRecvError::Empty));
     }
@@ -576,7 +576,7 @@ async fn idle_input_wakes_the_application_after_the_first_poll() {
     let signal = Arc::new(Notification::default());
     let waker = Waker::from(Arc::clone(&signal));
     let mut cx = Context::from_waker(&waker);
-    let mut step = Box::pin(events.process_next());
+    let mut step = pin!(events.process_next());
     assert!(step.as_mut().poll(&mut cx).is_pending());
     signal.0.store(false, Ordering::Release);
     ready.set(true);
