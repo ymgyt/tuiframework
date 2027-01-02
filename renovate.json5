@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+  "timezone": "Asia/Tokyo",
+  "dependencyDashboard": { "enabled": true },
+  "semanticCommits": "enabled",
+  "enabledManagers": ["cargo", "github-actions"],
+  "platformAutomerge": false,
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 4,
+  "schedule": ["* * * * 5,6,0"],
+  "packageRules": [
+    {
+      "matchManagers": ["cargo"],
+      "addLabels": ["dependencies/rust"],
+      // Keep the minimum supported dependency versions for compatible updates.
+      "rangeStrategy": "update-lockfile",
+      "separateMinorPatch": true,
+      "commitMessageTopic": "{{depName}}"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "addLabels": ["dependencies/github_actions"],
+      "automerge": true
+    },
+    {
+      "groupName": "rust-patch",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    },
+    {
+      // Pre-1.0 minor updates can break the re-exported Ratatui and Crossterm APIs.
+      "groupName": "rust-stable-minor",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "!/^0/"
+    }
+  ]
+}
