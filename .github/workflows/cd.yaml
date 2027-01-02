@@ -16,11 +16,11 @@ jobs:
       - uses: ymgyt/actions/setup-nix@main
 
       - run: nix flake check --quiet --print-build-logs
-      - run: nix develop --command just publish-dry-run
+      - if: github.event_name == 'push'
+        run: nix develop --command just publish
 
   publish:
     needs: check
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -29,16 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ymgyt/actions/setup-nix@main
-      - name: Authenticate with crates.io
-        id: auth
-        uses: rust-lang/crates-io-auth-action@v1
-      - name: Publish to crates.io
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: nix develop --command just publish
+      - uses: ymgyt/actions/publish-crate@main
+        with:
+          dry-run: ${{ github.event_name != 'push' || github.ref_type != 'tag' }}
 
   github-release:
     needs: publish
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

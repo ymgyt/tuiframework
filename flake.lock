@@ -34,6 +34,22 @@
         "type": "github"
       }
     },
+    "just-modules": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798915314,
+        "narHash": "sha256-WYq56w48tBethZb9PPpYpF3LK7pVsG5qbNLkaOYVjog=",
+        "owner": "ymgyt",
+        "repo": "just-modules",
+        "rev": "d7586cec6bf8f58e31a17591f9e5a538f8733509",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ymgyt",
+        "repo": "just-modules",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1785571196,
@@ -54,6 +70,7 @@
       "inputs": {
         "crane": "crane",
         "flake-utils": "flake-utils",
+        "just-modules": "just-modules",
         "nixpkgs": "nixpkgs",
         "rust-overlay": "rust-overlay"
       }

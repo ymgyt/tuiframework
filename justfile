@@ -45,18 +45,5 @@ changelog *args="--unreleased":
 release-changelog version:
     if [ "$DRY_RUN" = false ]; then git cliff --tag "v{{version}}" --output CHANGELOG.md; fi
 
-# Preview a release with `just release patch`. Add `--execute` to commit, tag, and push.
-[group("release")]
-[positional-arguments]
-release level *options:
-    cargo release "$@"
-
-# Build and verify the package that would be uploaded to crates.io.
-[group("release")]
-publish-dry-run:
-    cargo publish --locked --registry crates-io --dry-run
-
-# Publish to crates.io using CARGO_REGISTRY_TOKEN.
-[group("release")]
-publish:
-    cargo publish --locked --registry crates-io
+# Keep local recipes available outside the Nix dev shell.
+import? x'${JUST_MODULES:-.}/rust/release.just'

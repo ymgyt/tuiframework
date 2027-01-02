@@ -5,6 +5,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     crane.url = "github:ipetkov/crane/v0.25.0";
+    just-modules = {
+      url = "github:ymgyt/just-modules";
+      flake = false;
+    };
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -16,6 +20,7 @@
       nixpkgs,
       flake-utils,
       crane,
+      just-modules,
       rust-overlay,
       ...
     }:
@@ -37,6 +42,7 @@
         inherit (tuiframework) checks;
 
         devShells.default = pkgs.mkShell {
+          JUST_MODULES = "${just-modules}";
           packages = [
             toolchain
             pkgs.cargo-release
