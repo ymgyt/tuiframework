@@ -1,0 +1,29 @@
+[changelog]
+header = "# Changelog"
+body = """
+{% if version %}
+## {{ version }} - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else %}
+## Unreleased
+{% endif %}
+{%- for group, commits in commits | group_by(attribute="group") %}
+### {{ group }}
+
+{% for commit in commits -%}
+- {{ commit.breaking_description | default(value=commit.message) | upper_first }} ([{{ commit.id | truncate(length=8, end="") }}](https://github.com/ymgyt/tuiframework/commit/{{ commit.id }}))
+{% endfor %}
+{%- endfor %}
+"""
+trim = true
+
+[git]
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+'
+conventional_commits = true
+sort_commits = "oldest"
+commit_parsers = [
+  { field = "breaking", pattern = "true", group = "Breaking changes" },
+  { message = "^feat", group = "Features" },
+  { message = "^fix", group = "Fixes" },
+  { message = "^perf", group = "Performance" },
+  { message = ".*", skip = true },
+]

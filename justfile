@@ -34,6 +34,16 @@ test:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --locked --all-features --no-deps
 
+# Preview changes since the last release.
+[group("release")]
+changelog:
+    git cliff --unreleased
+
+# cargo-release also invokes hooks during a dry run.
+[private]
+release-changelog version:
+    if [ "$DRY_RUN" = false ]; then git cliff --tag "v{{version}}" --output CHANGELOG.md; fi
+
 # Preview a release with `just release patch`. Add `--execute` to commit, tag, and push.
 [group("release")]
 [positional-arguments]

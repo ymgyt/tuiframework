@@ -12,6 +12,7 @@ categories = ["command-line-interface", "asynchronous"]
 [package.metadata.release]
 allow-branch = ["main"]
 tag-name = "v{{version}}"
+pre-release-hook = ["just", "release-changelog", "{{version}}"]
 publish = false           # cd.yaml publishes the tagged version.
 
 [features]

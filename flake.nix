@@ -40,6 +40,7 @@
           packages = [
             toolchain
             pkgs.cargo-release
+            pkgs.git-cliff
             pkgs.just
           ];
         };
