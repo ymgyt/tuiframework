@@ -9,11 +9,11 @@ cargo new tui-clock
 cd tui-clock
 ```
 
-Replace the empty `[dependencies]` section in `Cargo.toml` with these entries. Cargo records the framework's Git revision in `Cargo.lock`.
+Replace the empty `[dependencies]` section in `Cargo.toml` with these entries.
 
 ```toml
 [dependencies]
-tuiframework = { git = "https://github.com/ymgyt/tuiframework" }
+tuiframework = "0.3"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 toml = "1"
