@@ -15,7 +15,8 @@ run directory=".":
 
 # Run the checks used in CI.
 [group("check")]
-check: fmt-check lint test doc
+check *flags:
+    nix flake check --print-build-logs {{flags}}
 
 [group("check")]
 fmt-check:

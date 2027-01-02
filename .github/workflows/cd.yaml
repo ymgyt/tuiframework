@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-nix
 
-      - run: nix develop --command just check
+      - run: nix flake check --quiet --print-build-logs
       - run: nix develop --command just publish-dry-run
 
   publish:

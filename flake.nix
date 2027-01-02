@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    crane.url = "github:ipetkov/crane/v0.22.0";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -14,6 +15,7 @@
     {
       nixpkgs,
       flake-utils,
+      crane,
       rust-overlay,
       ...
     }:
@@ -25,8 +27,15 @@
           overlays = [ (import rust-overlay) ];
         };
         toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+        craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
+        tuiframework = pkgs.callPackage ./etc/nix/crane.nix {
+          inherit craneLib;
+          src = ./.;
+        };
       in
       {
+        inherit (tuiframework) checks;
+
         devShells.default = pkgs.mkShell {
           packages = [
             toolchain
